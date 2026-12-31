@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { browser } from '$app/environment';
 	import { asciiArt } from '$lib/ascii-art-2';
 	import PageSubnav from '$lib/PageSubnav.svelte';
 	import { PROJECTS } from '$lib/projects';
@@ -14,9 +13,13 @@
 	}
 
 	let mounted = $state(false);
-	let repositories = $state<Repository[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
+	// The project list, media paths included, lives in $lib/projects so the creative page can share it.
+	const repositories: Repository[] = PROJECTS.map((p) => ({
+		name: p.name,
+		description: p.description,
+		html_url: p.url,
+		image_url: p.media
+	}));
 	let animationId: number | null = null;
 	let startTime = Date.now();
 	const imageOffsets = new Map<HTMLElement, number>();
@@ -101,60 +104,8 @@
 		animationId = requestAnimationFrame(animate);
 	}
 
-	// The project list lives in $lib/projects so the creative page can share it.
-	const staticProjects: Omit<Repository, 'readme'>[] = PROJECTS.map((p) => ({
-		name: p.name,
-		description: p.description,
-		html_url: p.url,
-		image_url: undefined
-	}));
-
-	async function loadProjects() {
-		if (!browser) return;
-		
-		try {
-			// Check for static images in project-images folder (both .png and .jpg)
-			const projectsWithImages = await Promise.all(
-				staticProjects.map(async (project) => {
-					let imageUrl = project.image_url;
-					
-					// Check for .mp4, .png, then .jpg
-					const extensions = ['.mp4', '.png', '.jpg'];
-					for (const ext of extensions) {
-						const staticMediaUrl = `/project-images/${project.name}${ext}`;
-						try {
-							const mediaCheck = await fetch(staticMediaUrl, { method: 'HEAD' });
-							if (mediaCheck.ok) {
-								imageUrl = staticMediaUrl;
-								break;
-							}
-						} catch (e) {
-							// Continue to next extension
-						}
-					}
-					
-					return {
-						...project,
-						image_url: imageUrl,
-						readme: ''
-					};
-				})
-			);
-			
-			repositories = projectsWithImages;
-			loading = false;
-			// Invalidate cache when projects load (DOM changes)
-			cachedWrappers = null;
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load projects';
-			loading = false;
-			console.error('Error loading projects:', err);
-		}
-	}
-
 	onMount(() => {
 		mounted = true;
-		loadProjects();
 		startTime = Date.now();
 		animate();
 		
@@ -199,11 +150,7 @@
 			<h1 class="projects-title">projects</h1>
 		</div>
 
-	{#if loading}
-		<div class="loading">loading projects...</div>
-	{:else if error}
-		<div class="error">{error}</div>
-	{:else if repositories.length === 0}
+	{#if repositories.length === 0}
 		<div class="no-projects">no projects found</div>
 	{:else}
 		<div class="projects-grid">
@@ -349,7 +296,7 @@
 		font-family: var(--main-font);
 	}
 
-	.loading, .error, .no-projects {
+	.no-projects {
 		font-size: 1.5rem;
 		color: #6b6b6b;
 		margin-bottom: 6rem;
